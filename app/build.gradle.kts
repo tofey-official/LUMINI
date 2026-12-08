@@ -12,6 +12,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     defaultConfig {
         applicationId = "com.lumini.ai"
         minSdk = 23
@@ -19,8 +23,4 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-}
-
-kotlinOptions {
-    jvmTarget = "17"
 }
