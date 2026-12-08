@@ -29,6 +29,9 @@ class MainActivity : Activity() {
     private lateinit var actionButtons: List<Button>
     private lateinit var saveButton: Button
     private lateinit var shareButton: Button
+    private lateinit var compareRow: LinearLayout
+    private lateinit var originalButton: Button
+    private lateinit var resultButton: Button
 
     private val purple = Color.rgb(175, 55, 255)
     private val backgroundColor = Color.rgb(12, 8, 20)
@@ -84,6 +87,24 @@ class MainActivity : Activity() {
             contentDescription = "معاينة الصورة"
         }
         imageCard.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230)))
+        compareRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        originalButton = Button(this).apply {
+            text = "الأصلية"; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(72, 52, 91), 12)
+            setOnClickListener { showOriginal() }
+        }
+        resultButton = Button(this).apply {
+            text = "بعد التحسين"; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(110, 42, 164), 12)
+            setOnClickListener { showResult() }
+        }
+        compareRow.addView(originalButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        compareRow.addView(resultButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(6) })
+        imageCard.addView(compareRow, margins(match(), top = 10))
         val choose = Button(this).apply {
             text = "＋  اختَر صورة من جهازك"
             textSize = 16f
@@ -188,6 +209,7 @@ class MainActivity : Activity() {
             actionButtons.forEach { it.isEnabled = true; it.alpha = 1f }
             (preview.parent as? View)?.alpha = 1f
             resultImage = null
+            compareRow.visibility = View.GONE
             saveButton.visibility = View.GONE
             shareButton.visibility = View.GONE
             status.text = "الصورة جاهزة — اختَر أداة للمتابعة"
@@ -206,6 +228,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     resultImage = output
                     preview.setImageBitmap(BitmapFactory.decodeByteArray(output, 0, output.size))
+                    compareRow.visibility = View.VISIBLE
                     status.text = "اكتملت المعالجة بنجاح ✨"
                     saveButton.visibility = View.VISIBLE
                     shareButton.visibility = View.VISIBLE
@@ -218,6 +241,20 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showOriginal() {
+        val bytes = selectedImage ?: return
+        preview.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        originalButton.background = rounded(purple, 12)
+        resultButton.background = rounded(Color.rgb(72, 52, 91), 12)
+    }
+
+    private fun showResult() {
+        val bytes = resultImage ?: return
+        preview.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        resultButton.background = rounded(purple, 12)
+        originalButton.background = rounded(Color.rgb(72, 52, 91), 12)
     }
 
     private fun readImage(uri: Uri): ByteArray {
