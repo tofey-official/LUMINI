@@ -29,20 +29,20 @@ class MainActivity : Activity() {
     private lateinit var shareButton: Button
 
     private val purple = Color.rgb(175, 55, 255)
-    private val background = Color.rgb(12, 8, 20)
+    private val backgroundColor = Color.rgb(12, 8, 20)
     private val panel = Color.rgb(28, 20, 41)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(20))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(30, 12, 49), background, Color.rgb(13, 8, 22)))
+                intArrayOf(Color.rgb(30, 12, 49), backgroundColor, Color.rgb(13, 8, 22)))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
         setContentView(scroll)
