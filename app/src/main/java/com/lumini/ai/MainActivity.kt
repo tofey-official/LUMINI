@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -159,8 +161,12 @@ class MainActivity : Activity() {
     }
 
     private fun openImagePicker() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
-        @Suppress("DEPRECATION") startActivityForResult(Intent.createChooser(intent, "اختَر صورة"), PICK_IMAGE)
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        @Suppress("DEPRECATION") startActivityForResult(intent, PICK_IMAGE)
     }
 
     @Deprecated("Legacy activity result for broad API compatibility")
@@ -169,11 +175,16 @@ class MainActivity : Activity() {
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر قراءة الصورة")
-            if (bytes.size > MAX_IMAGE_BYTES) error("حجم الصورة أكبر من 20MB")
+            val bytes = readImage(uri)
             selectedImage = bytes
             selectedMime = contentResolver.getType(uri) ?: "image/jpeg"
-            preview.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            val source = ImageDecoder.createSource(contentResolver, uri)
+            val thumbnail = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val longestEdge = maxOf(info.size.width, info.size.height)
+                val scale = minOf(1f, 1200f / longestEdge.coerceAtLeast(1))
+                decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+            }
+            preview.setImageBitmap(thumbnail)
             actionButtons.forEach { it.isEnabled = true; it.alpha = 1f }
             (preview.parent as? View)?.alpha = 1f
             resultImage = null
@@ -206,6 +217,23 @@ class MainActivity : Activity() {
                     setBusy(false)
                 }
             }
+        }
+    }
+
+    private fun readImage(uri: Uri): ByteArray {
+        val input = contentResolver.openInputStream(uri) ?: error("تعذر فتح الصورة المختارة")
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_IMAGE_BYTES) error("حجم الصورة أكبر من 20MB؛ اختَر صورة أصغر")
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
         }
     }
 

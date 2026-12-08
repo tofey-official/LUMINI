@@ -14,6 +14,7 @@ import java.util.UUID
  */
 internal class ReminiClient {
     private var identityToken: String? = null
+    private var standardEnhanceConfig: JSONObject? = null
     private val androidId = UUID.randomUUID().toString().replace("-", "").take(16)
     private val backendId = UUID.randomUUID().toString()
     private val device = DEVICES.random()
@@ -40,17 +41,17 @@ internal class ReminiClient {
             put("app-set-id", UUID.randomUUID().toString())
         }
         val result = JSONObject(request("GET", "$ORACLE/setup", headers))
-        identityToken = result.optJSONObject("settings")?.optJSONObject("__identity__")?.optString("token")
+        val settings = result.optJSONObject("settings")
+        identityToken = settings?.optJSONObject("__identity__")?.optString("token")
             ?.takeIf { !it.isNullOrBlank() } ?: error("لم تنجح مصادقة خدمة الصور")
+        standardEnhanceConfig = settings?.let(::findStandardEnhanceConfig)
         request("GET", "$API/users/@me", headers())
     }
 
     private fun enhance(image: ByteArray, mime: String, multi: Boolean): ByteArray {
-        val feature: JSONObject
-        if (multi) {
-            feature = JSONObject(MULTI_TOOL)
-        } else {
-            feature = JSONObject().put("type", "enhance").put("models", JSONArray())
+        val feature = if (multi) JSONObject(MULTI_TOOL) else {
+            val aiConfig = standardEnhanceConfig ?: error("ما وصل إعداد نموذج تحسين صالح من Remini لهذا الجهاز")
+            JSONObject().put("type", "enhance").put("pipelines", JSONArray().put(JSONObject(aiConfig.toString())))
         }
         val body = JSONObject()
             .put("image_content_type", mime)
@@ -97,7 +98,7 @@ internal class ReminiClient {
         val response = JSONObject(request("POST", "$API/tasks", headers("content-type" to "application/json; charset=UTF-8"), body))
         val taskId = response.optString("task_id").takeIf { it.isNotBlank() } ?: error("تعذر بدء معالجة الصورة")
         val uploadUrl = response.optString("upload_url").takeIf { it.isNotBlank() } ?: error("الخدمة لم ترسل رابط رفع الصورة")
-        val uploadHeaders = response.optJSONObject("upload_headers") ?: JSONObject()
+        val uploadHeaders = response.optJSONObject("upload_headers") ?: error("الخدمة لم ترسل ترويسات رفع الصورة")
         upload(uploadUrl, uploadHeaders, image)
         request("POST", "$API/tasks/$taskId/process", headers("content-length" to "0"), "")
         return taskId to uploadUrl
@@ -191,7 +192,13 @@ internal class ReminiClient {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) error("رفضت خدمة الصور الطلب (HTTP $code)")
+            if (code !in 200..299) {
+                val details = runCatching { JSONObject(response) }.getOrNull()
+                if (details?.optString("error_code") == "tasks.invalid_ai_model") {
+                    error("Remini رفض نموذج التحسين لهذا الجهاز. أعد فتح التطبيق ليحمّل إعدادًا حديثًا.")
+                }
+                error("رفضت خدمة الصور الطلب (HTTP $code): ${details?.optString("error_description")?.takeIf { it.isNotBlank() } ?: "راجع الاتصال وحاول مرة أخرى"}")
+            }
             return response
         } finally { connection.disconnect() }
     }
@@ -226,6 +233,16 @@ internal class ReminiClient {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         return (options.outWidth.takeIf { it > 0 } ?: 1080) to (options.outHeight.takeIf { it > 0 } ?: 1080)
+    }
+
+    private fun findStandardEnhanceConfig(settings: JSONObject): JSONObject? {
+        val presets = settings.optJSONArray("enhance_standard_presets") ?: return null
+        for (index in 0 until presets.length()) {
+            val config = presets.optJSONObject(index)?.optJSONObject("ai_config") ?: continue
+            val aiModel = config.optString("ai_model").takeIf { it.isNotBlank() } ?: continue
+            if (aiModel.isNotBlank()) return config
+        }
+        return null
     }
 
     companion object {
